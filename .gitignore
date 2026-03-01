@@ -1,0 +1,54 @@
+# Everything SDK (vendored)
+everything-sdk/
+
+# Rust
+target/
+**/*.rs.bk
+Cargo.lock
+
+# C/C++
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.pdb
+*.ilk
+*.exp
+*.iobj
+*.ipdb
+
+# Build directories
+build/
+cmake-build-*/
+out/
+everything-sdk/
+
+# Visual Studio
+.vs/
+*.vcxproj.user
+*.suo
+*.sdf
+*.opensdf
+*.cachefile
+ipch/
+x64/
+x86/
+Debug/
+Release/
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+.DS_Store
+tests/sample_dirs.txt
