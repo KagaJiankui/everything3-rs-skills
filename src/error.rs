@@ -104,4 +104,13 @@ impl Error {
     pub fn is_not_running(&self) -> bool {
         matches!(self, Error::SdkError(ErrorCode::IpcPipeNotFound))
     }
+
+    /// Check if this is a spurious "no error" result.
+    ///
+    /// Some SDK functions return FALSE / NULL even though `GetLastError`
+    /// reports `EVERYTHING3_OK`.  This helper lets callers treat that
+    /// situation as non-fatal.
+    pub fn is_no_error(&self) -> bool {
+        matches!(self, Error::SdkError(ErrorCode::Ok))
+    }
 }

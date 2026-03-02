@@ -68,9 +68,9 @@ struct Args {
     #[arg(long, default_value_t = 0)]
     offset: usize,
 
-    /// Snapshot cache mode: -n = 100 results, -n1 = 200, …, -n9 = 51200.
+    /// Snapshot cache mode: -n = 100 results, -n=1 = 200, …, -n=9 = 51200.
     /// Without this flag ALL results are cached.
-    #[arg(short = 'n', long = "snapshot", num_args = 0..=1, default_missing_value = "0", value_name = "LEVEL")]
+    #[arg(short = 'n', long = "snapshot", num_args = 0..=1, require_equals = true, default_missing_value = "0", value_name = "LEVEL")]
     snapshot: Option<u32>,
 
     /// Only output the cache file path (for piping)

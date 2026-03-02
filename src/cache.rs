@@ -195,14 +195,20 @@ pub fn write_paginated_cache(
             let remaining = to_cache - written;
             let this_batch = remaining.min(batch_size);
 
-            search_state
-                .set_viewport_offset(offset)
-                .map_err(CacheError::Sdk)?;
-            search_state
-                .set_viewport_count(this_batch)
-                .map_err(CacheError::Sdk)?;
+            // NOTE: The SDK viewport setters may return FALSE even on
+            // success (GetLastError == OK).  The official SDK examples
+            // never check their return values, so we ignore errors here.
+            let _ = search_state.set_viewport_offset(offset);
+            let _ = search_state.set_viewport_count(this_batch);
 
-            let page = get_results(client, search_state).map_err(CacheError::Sdk)?;
+            // get_results may return NULL when the viewport is beyond
+            // the result set.  Treat this as "no more results", not a
+            // fatal error, unless GetLastError indicates a real problem.
+            let page = match get_results(client, search_state) {
+                Ok(p) => p,
+                Err(e) if e.is_no_error() => break,
+                Err(e) => return Err(CacheError::Sdk(e)),
+            };
             let page_count = page.viewport_count().min(remaining);
 
             if page_count == 0 {
