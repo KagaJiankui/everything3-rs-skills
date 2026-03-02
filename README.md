@@ -50,6 +50,7 @@ cargo run --bin basic_search -- --quiet --cache "test" | cat
 ```
 
 Quiet mode behavior:
+
 - All informational output goes to `stderr`
 - Only the cache file path is printed to `stdout`
 - Perfect for composing with other commands
@@ -94,11 +95,13 @@ cargo run --bin file_attrs -- "C:\Windows\notepad.exe"
 ## Key Improvements
 
 ### Performance Optimization
+
 - **Default result limit**: 64 results per search (configurable via `--limit`)
 - **Viewport pagination**: Efficient large result handling using SDK viewport API
 - **No more freezing**: Prevents UI hangs with large result sets
 
 ### Disk Caching
+
 - **Automatic caching**: Results >100 items are cached to temp files automatically
 - **Manual caching**: Use `--cache` flag to force caching
 - **Threshold customization**: `--cache-threshold=N` sets when caching starts
@@ -106,6 +109,7 @@ cargo run --bin file_attrs -- "C:\Windows\notepad.exe"
 - **Temporary files**: Stored in system temp directory with `everything_search_*.txt` naming
 
 ### Regex by Default
+
 - **basic_search** has regex enabled by default
 - Both search tools support `--regex` flag for explicit control
 
@@ -123,6 +127,7 @@ cargo nextest run
 ## Everything Instance Names
 
 The examples automatically try to connect to:
+
 1. `"1.5a"` instance (Everything 1.5 Alpha default)
 2. Default unnamed instance
 
@@ -153,16 +158,19 @@ See the [Everything Search Syntax Guide](https://www.voidtools.com/support/every
 ## Troubleshooting
 
 ### "IPC pipe not found" error
+
 - Make sure Everything 1.5 is running
 - Check if you're using the correct instance name
 - Everything 1.5 Alpha uses instance name "1.5a" by default
 
 ### Search is slow or freezes
+
 - This is now fixed! Default limit is 64 results
 - Use `--limit=N` to change the number of results displayed
 - Use `--cache` to write large result sets to temp files
 
 ### Linking errors
+
 - Ensure the correct architecture (x64 vs x86) matches your system
 - The project includes static libraries for all architectures
 
