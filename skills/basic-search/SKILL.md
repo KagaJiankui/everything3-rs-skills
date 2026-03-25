@@ -16,17 +16,20 @@ Fast file search using the Everything SDK for Windows.
 
 ## Prerequisites
 
-- Everything 1.5 must be running (Download: https://www.voidtools.com/forum/viewtopic.php?f=12&t=9787)
-- Binary location: `.\target\debug\basic_search.exe` or `.\target\release\basic_search.exe`
+- Everything 1.5 must be running (Download: https://www.voidtools.com/forum/viewterm.php?f=12&t=9787)
+- The `basic_search.exe` binary must be in your PATH or current directory
+  - If not available, either:
+    - Add `.\target\debug\` or `.\target\release\` to your PATH, OR
+    - Build from source: `cargo build --bin basic_search`
 
 ## Usage
 
 ```powershell
 # Basic search
-.\target\debug\basic_search.exe "query"
+basic_search.exe "query"
 
 # Search with options
-.\target\debug\basic_search.exe [OPTIONS] <QUERY>
+basic_search.exe [OPTIONS] <QUERY>
 ```
 
 ### Options
@@ -46,22 +49,22 @@ Fast file search using the Everything SDK for Windows.
 
 ```powershell
 # Search for PDF files
-.\target\debug\basic_search.exe "pdf"
+basic_search.exe "pdf"
 
 # Search for Rust source files with snapshot cache
-.\target\debug\basic_search.exe -n "*.rs"
+basic_search.exe -n "*.rs"
 
 # Case-sensitive search
-.\target\debug\basic_search.exe --case "Config"
+basic_search.exe --case "Config"
 
 # Whole word match
-.\target\debug\basic_search.exe --whole-words "test"
+basic_search.exe --whole-words "test"
 
 # Get cache path for piping (quiet mode)
-.\target\debug\basic_search.exe -q "pdf"
+basic_search.exe -q "pdf"
 
 # Read cached results in PowerShell
-.\target\debug\basic_search.exe -q "pdf" | Get-Item | Get-Content | Select-Object -Last 10
+basic_search.exe -q "pdf" | Get-Item | Get-Content | Select-Object -Last 10
 ```
 
 ## Output
@@ -79,10 +82,10 @@ When piping the output path to PowerShell cmdlets:
 
 ```powershell
 # Correct: Pipe to Get-Item first, then to content cmdlets
-.\target\debug\basic_search.exe -q "query" | Get-Item | Get-Content
+basic_search.exe -q "query" | Get-Item | Get-Content
 
 # For tail/head (busybox commands accept stdin directly)
-.\target\debug\basic_search.exe -q "query" | Get-Item | Get-Content | tail -n 10
+basic_search.exe -q "query" | Get-Item | Get-Content | tail -n 10
 ```
 
 ## Error Handling

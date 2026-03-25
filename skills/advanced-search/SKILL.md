@@ -18,16 +18,19 @@ Advanced file search with sorting, filtering, and pagination using the Everythin
 ## Prerequisites
 
 - Everything 1.5 must be running (Download: https://www.voidtools.com/forum/viewtopic.php?f=12&t=9787)
-- Binary location: `.\target\debug\advanced_search.exe` or `.\target\release\advanced_search.exe`
+- The `advanced_search.exe` binary must be in your PATH or current directory
+  - If not available, either:
+    - Add `.\target\debug\` or `.\target\release\` to your PATH, OR
+    - Build from source: `cargo build --bin advanced_search`
 
 ## Usage
 
 ```powershell
 # Basic advanced search
-.\target\debug\advanced_search.exe "query"
+advanced_search.exe "query"
 
 # Search with sorting and options
-.\target\debug\advanced_search.exe [OPTIONS] <QUERY>
+advanced_search.exe [OPTIONS] <QUERY>
 ```
 
 ### Options
@@ -49,25 +52,25 @@ Advanced file search with sorting, filtering, and pagination using the Everythin
 
 ```powershell
 # Find largest files
-.\target\debug\advanced_search.exe --sort size --desc "*.mp4"
+advanced_search.exe --sort size --desc "*.mp4"
 
 # Find recently modified files
-.\target\debug\advanced_search.exe --sort modified --desc "*.rs"
+advanced_search.exe --sort modified --desc "*.rs"
 
 # Find oldest files
-.\target\debug\advanced_search.exe --sort created "*.txt"
+advanced_search.exe --sort created "*.txt"
 
 # Sort by extension
-.\target\debug\advanced_search.exe --sort extension "download*"
+advanced_search.exe --sort extension "download*"
 
 # Paginated results (skip first 100, show next 50)
-.\target\debug\advanced_search.exe --offset 100 --limit 50 "*.pdf"
+advanced_search.exe --offset 100 --limit 50 "*.pdf"
 
 # Regex search sorted by size
-.\target\debug\advanced_search.exe --regex --sort size "^\d{4}.*\.pdf$"
+advanced_search.exe --regex --sort size "^\d{4}.*\.pdf$"
 
 # Quiet mode for piping
-.\target\debug\advanced_search.exe -q --sort size --desc "*"
+advanced_search.exe -q --sort size --desc "*"
 ```
 
 ## Sorting Options
@@ -102,13 +105,13 @@ Summary: 150 files, 10 folders
 
 ```powershell
 # Get largest files and read cache
-.\target\debug\advanced_search.exe -q --sort size --desc "*" | Get-Item | Get-Content
+advanced_search.exe -q --sort size --desc "*" | Get-Item | Get-Content
 
 # Process last 20 lines
-.\target\debug\advanced_search.exe -q "query" | Get-Item | Get-Content | Select-Object -Last 20
+advanced_search.exe -q "query" | Get-Item | Get-Content | Select-Object -Last 20
 
 # Using busybox tail
-.\target\debug\advanced_search.exe -q "query" | Get-Item | Get-Content | tail -n 20
+advanced_search.exe -q "query" | Get-Item | Get-Content | tail -n 20
 ```
 
 ## Common Workflows
@@ -116,17 +119,17 @@ Summary: 150 files, 10 folders
 ### Find large files to clean up
 
 ```powershell
-.\target\debug\advanced_search.exe --sort size --desc --limit 20 "*"
+advanced_search.exe --sort size --desc --limit 20 "*"
 ```
 
 ### Find recently changed code files
 
 ```powershell
-.\target\debug\advanced_search.exe --sort modified --desc "*.rs"
+advanced_search.exe --sort modified --desc "*.rs"
 ```
 
 ### Find duplicate extensions
 
 ```powershell
-.\target\debug\advanced_search.exe --sort extension "*"
+advanced_search.exe --sort extension "*"
 ```

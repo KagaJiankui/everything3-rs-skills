@@ -18,32 +18,35 @@ Query file and folder attributes, sizes, and run counts using the Everything SDK
 ## Prerequisites
 
 - Everything 1.5 must be running (Download: https://www.voidtools.com/forum/viewtopic.php?f=12&t=9787)
-- Binary location: `.\target\debug\file_attrs.exe` or `.\target\release\file_attrs.exe`
+- The `file_attrs.exe` binary must be in your PATH or current directory
+  - If not available, either:
+    - Add `.\target\debug\` or `.\target\release\` to your PATH, OR
+    - Build from source: `cargo build --bin file_attrs`
 
 ## Usage
 
 ```powershell
 # Basic usage
-.\target\debug\file_attrs.exe <PATH>
+file_attrs.exe <PATH>
 
 # Example
-.\target\debug\file_attrs.exe "C:\Windows"
+file_attrs.exe "C:\Windows"
 ```
 
 ## Examples
 
 ```powershell
 # Get attributes of a folder
-.\target\debug\file_attrs.exe "C:\Windows"
+file_attrs.exe "C:\Windows"
 
 # Get attributes of a file
-.\target\debug\file_attrs.exe "D:\Projects\main.rs"
+file_attrs.exe "D:\Projects\main.rs"
 
 # Get attributes of user profile
-.\target\debug\file_attrs.exe "$env:USERPROFILE"
+file_attrs.exe "$env:USERPROFILE"
 
 # Check a specific document
-.\target\debug\file_attrs.exe "C:\Users\$env:USERNAME\Documents\report.pdf"
+file_attrs.exe "C:\Users\$env:USERNAME\Documents\report.pdf"
 ```
 
 ## Output
@@ -111,13 +114,13 @@ Since this tool outputs formatted text directly:
 
 ```powershell
 # Capture output to variable
-$output = .\target\debug\file_attrs.exe "C:\Windows" 2>&1
+$output = file_attrs.exe "C:\Windows" 2>&1
 
 # Filter specific lines
-.\target\debug\file_attrs.exe "C:\Windows" | Select-String "Size"
+file_attrs.exe "C:\Windows" | Select-String "Size"
 
 # Export to file
-.\target\debug\file_attrs.exe "C:\Windows" | Out-File "attrs.txt"
+file_attrs.exe "C:\Windows" | Out-File "attrs.txt"
 ```
 
 ## Common Use Cases
@@ -125,14 +128,14 @@ $output = .\target\debug\file_attrs.exe "C:\Windows" 2>&1
 ### Check folder size before cleanup
 
 ```powershell
-.\target\debug\file_attrs.exe "C:\Temp"
-.\target\debug\file_attrs.exe "$env:LOCALAPPDATA\Temp"
+file_attrs.exe "C:\Temp"
+file_attrs.exe "$env:LOCALAPPDATA\Temp"
 ```
 
 ### Check file attributes
 
 ```powershell
-.\target\debug\file_attrs.exe "D:\Secret\document.txt"
+file_attrs.exe "D:\Secret\document.txt"
 # Look for HIDDEN, SYSTEM, or ENCRYPTED flags
 ```
 
