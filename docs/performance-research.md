@@ -419,6 +419,94 @@ for instance in instances {
 
 ---
 
+## 5. FFI 行为冒烟测试结果
+
+> 测试文件：`tests/ffi_behavior_smoke.rs`
+> 测试环境：Everything 1.5.0.1396（1.5 alpha），SDK v3
+> 测试日期：2026-03-25
+> 结果：**9/9 通过**
+
+### 5.1 测试目的
+
+当前 Rust 封装层的 `get_path()` / `get_name()` / `get_extension()` 均使用 **双重 FFI 调用模式**（bufsize=0 查长度 → 分配 Vec → 再次调用填充）。而 SDK 官方 C 示例使用 **单次调用 + 固定缓冲区** 模式。
+
+冒烟测试验证：能否安全地从双重调用模式迁移到单次调用 + 缓冲区复用模式。
+
+### 5.2 测试矩阵与结果
+
+| #   | 测试名                                           | 验证内容                                                        | 结果   |
+| --- | ------------------------------------------------ | --------------------------------------------------------------- | ------ |
+| 0   | `smoke_00_connection_diagnostic`                 | 连接诊断 + `SetSearchViewportCount` 行为确认                    | ✅ PASS |
+| 1   | `smoke_single_call_max_path_matches_two_call`    | 单次调用（MAX_PATH 缓冲区） vs 双重调用：全路径一致性           | ✅ PASS |
+| 2   | `smoke_bufsize_zero_returns_correct_length`      | `bufsize=0` 返回值 == 实际长度 + 1（含 NULL）                   | ✅ PASS |
+| 3   | `smoke_repeated_calls_are_stable`                | 同一 index 多次调用 `get_path/get_name/get_extension` 结果一致  | ✅ PASS |
+| 4   | `smoke_reusable_buffer_produces_correct_results` | 可复用缓冲区策略（单次分配，resize 复用）结果正确               | ✅ PASS |
+| 5   | `smoke_get_name_single_call_works`               | `GetResultNameW` 单次调用 vs 双重调用一致                       | ✅ PASS |
+| 6   | `smoke_get_extension_small_buffer_works`         | `GetResultExtensionW` 用 64 字节小缓冲区即可                    | ✅ PASS |
+| 7   | `smoke_truncation_detection_works`               | 10 字节极小缓冲区触发截断，`returned_len == bufsize-1` 检测可靠 | ✅ PASS |
+| 8   | `smoke_bufsize_zero_consistent_across_apis`      | 三个 API（FullPathName/Name/Extension）的 bufsize=0 行为一致    | ✅ PASS |
+
+### 5.3 关键结论
+
+#### ✅ 单次调用模式可行
+
+使用 `MAX_PATH`（260）固定缓冲区的单次调用，对工作区内所有 `.rs` 文件（11 个结果）的全路径返回值与双重调用完全一致。
+
+#### ✅ 缓冲区复用策略可行
+
+测试 4 验证了以下优化策略的正确性：
+```rust
+let mut buf: Vec<u16> = Vec::with_capacity(MAX_PATH);  // 仅分配一次
+for i in 0..count {
+    buf.resize(MAX_PATH, 0);
+    let len = GetResultFullPathNameW(..., buf.as_mut_ptr(), MAX_PATH);
+    if len == MAX_PATH - 1 {
+        // 截断 → 回退到 bufsize=0 查长度再精确分配
+    }
+    // buf 在下一次迭代中被 resize 复用
+}
+```
+
+#### ✅ 截断检测机制可靠
+
+- `returned_len == bufsize - 1` 时表示截断（文档约定），实测完全可靠
+- 可用于实现"乐观单次调用 + 悲观回退"策略
+
+#### ✅ 三个 API 行为一致
+
+`GetResultFullPathNameW`、`GetResultNameW`、`GetResultExtensionW` 在 `bufsize=0` 返回值语义和截断检测机制上完全一致，可用统一的缓冲区策略处理。
+
+#### ✅ FFI 调用稳定
+
+同一 index 连续调用 3 次 `get_path`、2 次 `get_name`、2 次 `get_extension`，结果完全一致，无 IPC 层抖动。
+
+### 5.4 发现的未文档化行为
+
+在测试过程中发现了一个导致测试全部 SKIP 的 SDK 行为异常：
+
+**`Everything3_SetSearchViewportCount` 始终返回 FALSE (0)**
+
+- SDK 1.5.0.1396 上该函数始终返回 `0`，但功能实际正常生效
+- `Everything3_GetLastError()` 返回 `6`（非 SDK 错误码，为残留值）
+- 官方 C 示例不检查该函数返回值；项目 bin 文件已用 `let _ =` 忽略
+- 原测试代码使用 `.ok()?` 将 `Err` 转为 `None`，导致所有测试误报为 SKIP
+
+**修复**：将 `setup_search()` 中的 `state.set_viewport_count(32).ok()?` 改为 `let _ = state.set_viewport_count(32)`。
+
+> 详细记录见 `docs/undocumented_behaviors.md`
+
+### 5.5 对优化路线图的验证影响
+
+| 优化项（§2）                   | 冒烟测试验证          | 结论           |
+| ------------------------------ | --------------------- | -------------- |
+| 2.1 双重 FFI → 单次调用        | 测试 1, 5, 6          | ✅ 可安全迁移   |
+| 2.1 截断回退策略               | 测试 7                | ✅ 检测机制可靠 |
+| 2.2 string buffer 复用         | 测试 4                | ✅ 复用策略正确 |
+| 2.3 惰性求值前提（API 稳定性） | 测试 3                | ✅ 按需调用安全 |
+| 2.4 缓存写入批量策略           | 测试 4 (buffer reuse) | ✅ 基础设施就绪 |
+
+---
+
 ## 附录：jieba-rs 优化措施与本项目适用性对照
 
 | jieba-rs 优化        | 本项目适用性 | 适用场景                        |
