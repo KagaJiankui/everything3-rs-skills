@@ -55,4 +55,5 @@ tests/sample_dirs.txt
 .rumdl.toml
 .logs
 .opencode
-.memsearch/*
+.memsearch/
+.github/
