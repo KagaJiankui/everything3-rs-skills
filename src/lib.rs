@@ -12,7 +12,7 @@ pub mod glob2ev;
 
 pub use error::{Error, Result};
 pub use client::EverythingClient;
-pub use search::{SearchState, ResultList};
+pub use search::{SearchState, ResultList, ResultRef, ResultRefIter};
 pub use cache::{ResultCache, CacheOptions, CacheError, write_paginated_cache, snapshot_limit, format_size};
 pub use glob2ev::{glob_to_everything, GlobCompileResult, GlobCompileError, GlobCompileOptions};
 

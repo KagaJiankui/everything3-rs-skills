@@ -94,14 +94,18 @@ impl ResultCache {
 
     /// Write a single result item.
     pub fn write_item(&mut self, is_folder: bool, path: &str, size: u64) -> io::Result<()> {
-        let type_indicator = if is_folder { "<DIR>" } else { "     " };
-        let size_str = if is_folder {
-            String::new()
+        if is_folder {
+            self.file.write_all(b"<DIR> ")?;
         } else {
-            format!(" ({})", format_size(size))
-        };
-
-        writeln!(self.file, "{} {}{}", type_indicator, path, size_str)?;
+            self.file.write_all(b"      ")?;
+        }
+        self.file.write_all(path.as_bytes())?;
+        if !is_folder {
+            self.file.write_all(b" (")?;
+            write_size(&mut self.file, size)?;
+            self.file.write_all(b")")?;
+        }
+        self.file.write_all(b"\n")?;
         self.item_count += 1;
         Ok(())
     }
@@ -278,18 +282,27 @@ impl std::error::Error for CacheError {}
 
 /// Format file size in human-readable format.
 pub fn format_size(size: u64) -> String {
+    let mut buf = Vec::with_capacity(16);
+    write_size(&mut buf, size).expect("write to Vec never fails");
+    // SAFETY: write_size only writes valid ASCII/UTF-8
+    unsafe { String::from_utf8_unchecked(buf) }
+}
+
+/// Write a human-readable file size directly into a writer, avoiding
+/// the intermediate `String` allocation of `format_size()`.
+fn write_size(w: &mut impl Write, size: u64) -> io::Result<()> {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
     const GB: u64 = MB * 1024;
 
     if size >= GB {
-        format!("{:.2} GB", size as f64 / GB as f64)
+        write!(w, "{:.2} GB", size as f64 / GB as f64)
     } else if size >= MB {
-        format!("{:.2} MB", size as f64 / MB as f64)
+        write!(w, "{:.2} MB", size as f64 / MB as f64)
     } else if size >= KB {
-        format!("{:.2} KB", size as f64 / KB as f64)
+        write!(w, "{:.2} KB", size as f64 / KB as f64)
     } else {
-        format!("{} B", size)
+        write!(w, "{} B", size)
     }
 }
 

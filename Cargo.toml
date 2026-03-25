@@ -33,6 +33,11 @@ path = "src/bin/file_attrs.rs"
 [build-dependencies]
 cc = "1.0"
 
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
 [package.metadata.everything]
 # Everything instance name configuration
 # Set to null for default instance, or specify custom instance name
