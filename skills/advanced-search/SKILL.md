@@ -40,6 +40,8 @@ advanced_search.exe [OPTIONS] <QUERY>
 | `--sort <PROPERTY>` | Sort by: `name`, `size`, `date`, `path`, `modified`, `created`, `extension` (default: name) |
 | `-d, --desc` | Sort in descending order |
 | `--regex` | Enable regex search mode |
+| `--glob` | Interpret QUERY as Unix glob, compile to Everything native expression |
+| `--crazy-nesting` | Allow up to 4 levels of brace nesting in glob patterns (default: 2, requires `--glob`) |
 | `--case` | Enable case-sensitive search |
 | `--whole-words` | Match whole words only |
 | `--path` | Match path instead of filename |
@@ -68,6 +70,12 @@ advanced_search.exe --offset 100 --limit 50 "*.pdf"
 
 # Regex search sorted by size
 advanced_search.exe --regex --sort size "^\d{4}.*\.pdf$"
+
+# Glob pattern sorted by modification date
+advanced_search.exe --glob --sort modified --desc "src/**/*.rs"
+
+# Glob with brace expansion
+advanced_search.exe --glob "{*.rs,*.toml}"
 
 # Quiet mode for piping
 advanced_search.exe -q --sort size --desc "*"

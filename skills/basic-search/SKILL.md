@@ -36,7 +36,9 @@ basic_search.exe [OPTIONS] <QUERY>
 
 | Option | Description |
 |--------|-------------|
-| `--regex` | Enable regex search mode (default: true) |
+| `--regex` | Enable regex search mode (default: false) |
+| `--glob` | Interpret QUERY as Unix glob, compile to Everything native expression |
+| `--crazy-nesting` | Allow up to 4 levels of brace nesting in glob patterns (default: 2, requires `--glob`) |
 | `--case` | Enable case-sensitive search |
 | `--whole-words` | Match whole words only |
 | `--match-path` | Match path instead of filename |
@@ -51,8 +53,14 @@ basic_search.exe [OPTIONS] <QUERY>
 # Search for PDF files
 basic_search.exe "pdf"
 
-# Search for Rust source files with snapshot cache
-basic_search.exe -n "*.rs"
+# Search for Rust source files with glob pattern
+basic_search.exe --glob "src/**/*.rs"
+
+# Glob with brace expansion
+basic_search.exe --glob "{*.rs,*.toml}"
+
+# Explicit regex search
+basic_search.exe --regex ".*\.rs$"
 
 # Case-sensitive search
 basic_search.exe --case "Config"
