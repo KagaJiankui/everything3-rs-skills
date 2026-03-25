@@ -3,12 +3,14 @@
 //! Usage: basic_search [OPTIONS] <search_query>
 //! Example: basic_search "test"
 //!          basic_search --regex ".*\.pdf"
+//!          basic_search --glob "src/**/*.rs"
 //!          basic_search -n "*.rs"          # snapshot: cache 100 results
 //!          basic_search -n3 "*.rs"         # snapshot: cache 800 results
 
 use clap::Parser;
 use everything_mcp_rs::{
     cache::{format_size, write_paginated_cache, CacheOptions},
+    glob2ev::GlobCompileOptions,
     search::search,
     EverythingClient, SearchState,
 };
@@ -22,8 +24,16 @@ struct Args {
     query: String,
 
     /// Enable regex search mode
-    #[arg(short, long, default_value_t = true)]
+    #[arg(long)]
     regex: bool,
+
+    /// Interpret QUERY as a Unix glob pattern and compile to Everything native expression
+    #[arg(long, conflicts_with = "regex")]
+    glob: bool,
+
+    /// Allow up to 4 levels of brace nesting in glob patterns (default: 2)
+    #[arg(long, requires = "glob")]
+    crazy_nesting: bool,
 
     /// Enable case-sensitive search
     #[arg(short, long)]
@@ -86,6 +96,9 @@ fn main() {
         if args.regex {
             println!("  Mode: Regex");
         }
+        if args.glob {
+            println!("  Mode: Glob");
+        }
         if args.case {
             println!("  Case-sensitive: enabled");
         }
@@ -120,9 +133,21 @@ fn main() {
     };
 
     // Set search text
-    if let Err(e) = search_state.set_text(&args.query) {
-        eprintln!("Failed to set search text: {}", e);
-        return;
+    if args.glob {
+        let glob_opts = if args.crazy_nesting {
+            GlobCompileOptions::crazy_nesting()
+        } else {
+            GlobCompileOptions::default()
+        };
+        if let Err(e) = search_state.set_glob(&args.query, &glob_opts) {
+            eprintln!("Failed to compile glob pattern: {}", e);
+            return;
+        }
+    } else {
+        if let Err(e) = search_state.set_text(&args.query) {
+            eprintln!("Failed to set search text: {}", e);
+            return;
+        }
     }
 
     // Configure search options

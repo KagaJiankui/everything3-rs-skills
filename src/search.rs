@@ -2,6 +2,7 @@
 
 use crate::error::{Error, Result};
 use crate::ffi;
+use crate::glob2ev::{glob_to_everything, GlobCompileOptions};
 use crate::property_ids;
 use std::ptr;
 
@@ -120,6 +121,28 @@ impl SearchState {
             return Err(Error::from_last_error());
         }
 
+        Ok(())
+    }
+
+    /// Set search text from a Unix glob pattern.
+    ///
+    /// Compiles the glob into an Everything native search expression,
+    /// automatically enabling path matching and/or regex mode as needed.
+    ///
+    /// Accepts both `/` and `\` path separators (git bash / PowerShell).
+    pub fn set_glob(
+        &mut self,
+        glob: &str,
+        opts: &GlobCompileOptions,
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let compiled = glob_to_everything(glob, opts)?;
+        self.set_text(&compiled.query)?;
+        if compiled.needs_match_path {
+            self.set_match_path(true)?;
+        }
+        if compiled.uses_regex {
+            self.set_regex(true)?;
+        }
         Ok(())
     }
 
