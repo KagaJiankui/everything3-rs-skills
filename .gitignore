@@ -53,3 +53,6 @@ Thumbs.db
 .DS_Store
 tests/sample_dirs.txt
 .rumdl.toml
+.logs
+.opencode
+.memsearch/*
