@@ -195,11 +195,11 @@ pub fn write_paginated_cache(
             let remaining = to_cache - written;
             let this_batch = remaining.min(batch_size);
 
-            // NOTE: The SDK viewport setters may return FALSE even on
-            // success (GetLastError == OK).  The official SDK examples
-            // never check their return values, so we ignore errors here.
-            let _ = search_state.set_viewport_offset(offset);
-            let _ = search_state.set_viewport_count(this_batch);
+            // NOTE: The SDK viewport setters do not return Result;
+            // the SDK always returns FALSE for these but they work correctly
+            // (see docs/undocumented_behaviors.md §1).
+            search_state.set_viewport_offset(offset);
+            search_state.set_viewport_count(this_batch);
 
             // get_results may return NULL when the viewport is beyond
             // the result set.  Treat this as "no more results", not a

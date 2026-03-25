@@ -186,30 +186,27 @@ impl SearchState {
         Ok(())
     }
 
-    /// Set viewport offset (for pagination)
-    pub fn set_viewport_offset(&mut self, offset: usize) -> Result<()> {
-        let result = unsafe {
-            ffi::Everything3_SetSearchViewportOffset(self.handle, offset)
-        };
-
-        if result == 0 {
-            return Err(Error::from_last_error());
+    /// Set viewport offset (for pagination).
+    ///
+    /// Note: the return value from the SDK is not checked because
+    /// `SetSearchViewportOffset`/`SetSearchViewportCount` may return
+    /// FALSE even on success (see `docs/undocumented_behaviors.md` §1).
+    pub fn set_viewport_offset(&mut self, offset: usize) {
+        unsafe {
+            ffi::Everything3_SetSearchViewportOffset(self.handle, offset);
         }
-
-        Ok(())
     }
 
-    /// Set viewport count (for pagination)
-    pub fn set_viewport_count(&mut self, count: usize) -> Result<()> {
-        let result = unsafe {
-            ffi::Everything3_SetSearchViewportCount(self.handle, count)
-        };
-
-        if result == 0 {
-            return Err(Error::from_last_error());
+    /// Set viewport count (for pagination).
+    ///
+    /// Note: the return value from the SDK is not checked because
+    /// `SetSearchViewportCount` always returns FALSE on SDK 1.5.0.1396
+    /// even though the value is applied correctly
+    /// (see `docs/undocumented_behaviors.md` §1).
+    pub fn set_viewport_count(&mut self, count: usize) {
+        unsafe {
+            ffi::Everything3_SetSearchViewportCount(self.handle, count);
         }
-
-        Ok(())
     }
 
     /// Request a property to be included in results

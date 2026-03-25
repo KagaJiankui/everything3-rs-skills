@@ -331,11 +331,11 @@ mod search_state_tests {
     #[test]
     fn set_viewport() {
         let mut state = SearchState::new().unwrap();
-        // NOTE: set_viewport_count/set_viewport_offset may return Err on some
-        // SDK builds depending on internal state.  Production code uses
-        // `let _ =` to ignore this.  We just verify it doesn't panic.
-        let _ = state.set_viewport_count(100);
-        let _ = state.set_viewport_offset(50);
+        // set_viewport_count/set_viewport_offset do not return Result;
+        // the SDK always returns FALSE for these but they work correctly
+        // (see docs/undocumented_behaviors.md §1).
+        state.set_viewport_count(100);
+        state.set_viewport_offset(50);
     }
 
     #[test]
@@ -413,7 +413,7 @@ fn search_workspace_src(
     );
     state.set_text(&query).ok()?;
     state.set_match_path(true).ok()?;
-    state.set_viewport_count(limit).ok()?;
+    state.set_viewport_count(limit);
 
     let results = search(&client, &state).ok()?;
     if results.count() == 0 {
@@ -721,7 +721,7 @@ fn do_search(
     let mut state = SearchState::new().ok()?;
     state.set_text(query).ok()?;
     setup(&mut state);
-    state.set_viewport_count(64).ok()?;
+    state.set_viewport_count(64);
     let results = search(&client, &state).ok()?;
     Some((client, state, results))
 }
@@ -921,8 +921,8 @@ fn integration_viewport_pagination() {
     let (client, mut state, first_page) = match do_search(&query, |s| {
         s.set_match_path(true).ok();
         s.set_sort(everything_mcp_rs::property_ids::NAME, true).ok();
-        s.set_viewport_count(4).ok();
-        s.set_viewport_offset(0).ok();
+        s.set_viewport_count(4);
+        s.set_viewport_offset(0);
     }) {
         Some(v) => v,
         None => {
@@ -944,8 +944,8 @@ fn integration_viewport_pagination() {
     assert_eq!(first_names.len(), 4, "first page should have 4 results");
 
     // Second page: offset=4, count=4
-    state.set_viewport_offset(4).ok();
-    state.set_viewport_count(4).ok();
+    state.set_viewport_offset(4);
+    state.set_viewport_count(4);
     let second_page =
         everything_mcp_rs::search::get_results(&client, &state).unwrap();
 
@@ -1065,7 +1065,7 @@ fn integration_paginated_cache() {
     let (client, mut state, results) = match do_search(&query, |s| {
         s.set_match_path(true).ok();
         // Small viewport to force pagination
-        s.set_viewport_count(4).ok();
+        s.set_viewport_count(4);
     }) {
         Some(v) => v,
         None => {
@@ -1118,7 +1118,7 @@ fn integration_full_cache() {
 
     let (client, mut state, results) = match do_search(&query, |s| {
         s.set_match_path(true).ok();
-        s.set_viewport_count(4).ok(); // small viewport to force pagination
+        s.set_viewport_count(4); // small viewport to force pagination
     }) {
         Some(v) => v,
         None => {

@@ -69,10 +69,10 @@ fn setup_search() -> Option<(
     let query = format!("\"{}\" ext:rs", src_dir.display());
     state.set_text(&query).ok()?;
     state.set_match_path(true).ok()?;
-    // NOTE: set_viewport_count returns FALSE on SDK 1.5.0.1396 even though it
-    // works correctly.  The official C example never checks this return value,
-    // and the bin/ files already use `let _ =` to ignore it.
-    let _ = state.set_viewport_count(32);
+    // set_viewport_count no longer returns Result; the SDK always returns
+    // FALSE for this call but the value is applied correctly
+    // (see docs/undocumented_behaviors.md §1).
+    state.set_viewport_count(32);
 
     let results = search(&client, &state).ok()?;
     if results.count() == 0 {

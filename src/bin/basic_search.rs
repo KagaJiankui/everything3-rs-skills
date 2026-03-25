@@ -145,8 +145,8 @@ fn main() {
             .batch_size
             .min(args.limit * 2),
     );
-    let _ = search_state.set_viewport_offset(args.offset);
-    let _ = search_state.set_viewport_count(initial_viewport);
+    search_state.set_viewport_offset(args.offset);
+    search_state.set_viewport_count(initial_viewport);
 
     // Execute search
     let results = match search(&client, &search_state) {

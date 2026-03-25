@@ -113,4 +113,16 @@ impl Error {
     pub fn is_no_error(&self) -> bool {
         matches!(self, Error::SdkError(ErrorCode::Ok))
     }
+
+    /// Create an error from the last SDK error code only if it is a real
+    /// SDK error (`0xE0000000+`).  Returns `Ok(())` when `GetLastError`
+    /// holds a stale non-SDK value (see `docs/undocumented_behaviors.md` §2).
+    pub fn from_last_error_if_sdk() -> std::result::Result<(), Self> {
+        let code = unsafe { crate::ffi::Everything3_GetLastError() };
+        if code >= 0xE000_0000 {
+            Err(Error::SdkError(ErrorCode::from(code)))
+        } else {
+            Ok(())
+        }
+    }
 }
