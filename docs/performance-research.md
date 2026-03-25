@@ -6,6 +6,8 @@
 2. [当前仓库性能缺陷与优化机会](#2-当前仓库性能缺陷与优化机会)
 3. [Everything 后端 vs Rust 实现：职责边界分析](#3-everything-后端-vs-rust-实现职责边界分析)
 4. [优化路线图建议](#4-优化路线图建议)
+5. [FFI 行为冒烟测试结果](#5-ffi-行为冒烟测试结果)
+6. [DLL FFI vs 纯 Rust IPC：IbEverythingLib 对比研究](#6-dll-ffi-vs-纯-rust-ipcibeeverythinglib-对比研究)
 
 ---
 
@@ -525,3 +527,175 @@ for i in 0..count {
 *报告生成时间：2026.03.25*
 
 *基于 jieba-rs v0.8 源码分析、blog.paulme.ng 优化博文、everything-mcp-rs 全部源码审查*
+
+---
+
+## 6. DLL FFI vs 纯 Rust IPC：IbEverythingLib 对比研究
+
+> 调研对象：[Chaoses-Ib/IbEverythingLib](https://github.com/Chaoses-Ib/IbEverythingLib)
+> 调研日期：2026-03-25
+> 对比方案：我们的 Everything3.dll FFI vs `everything-ipc` crate 的纯 Rust Named Pipe IPC
+
+### 6.1 核心发现：两者底层完全相同
+
+通过源码对比得到的关键事实：**我们的 DLL FFI（Everything3.c）内部本身就是 Named Pipe IPC 客户端**。`everything-ipc` 只是跳过了 DLL 中间层，直接用 Rust 重写了同一套 Named Pipe 协议。
+
+```
+┌─────────────────────────────────────────────────────────┐
+│ 我们的方案（DLL FFI）                                     │
+│  Rust FFI → Everything3.dll → Named Pipe → Everything.exe │
+│             └─ C 代码: _everything3_write_pipe()          │
+│             └─ CreateFileW("\\.\PIPE\Everything IPC")     │
+│             └─ Overlapped I/O + WaitForMultipleObjects    │
+└─────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────┐
+│ everything-ipc 方案（纯 Rust IPC）                        │
+│  Rust  → Named Pipe → Everything.exe                     │
+│  └─ CreateFileW("\\.\PIPE\Everything IPC")               │
+│  └─ Overlapped I/O + WaitForMultipleObjects              │
+│  └─ 完全相同的 Message { code, size } 协议头              │
+│  └─ 完全相同的 command codes (0-29)                       │
+└─────────────────────────────────────────────────────────┘
+```
+
+### 6.2 逐维度对比
+
+| 维度               | DLL FFI（我们的方案）                                                                           | 纯 Rust IPC（everything-ipc）                                            | 结论                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| **IPC 开销**       | Named Pipe + 1次 FFI 函数调用 (~ns)                                                             | Named Pipe 直连                                                          | **几乎相同**。FFI call overhead 是纳秒级，Pipe I/O 是毫秒级，FFI 开销可忽略 |
+| **数据通路**       | `Rust → C ABI call → C IPC code → Pipe → Everything`                                            | `Rust → Rust IPC code → Pipe → Everything`                               | DLL 多一层函数调用，但 Pipe 延迟主导                                        |
+| **连接建立**       | `CreateFileW` + 3个 `CreateEvent` + `InitializeCriticalSection`                                 | `CreateFileW` + 3个 `CreateEventW` + `Mutex::new()`                      | **相同**，几乎逐行对应                                                      |
+| **Send 阻塞**      | `WriteFile + Overlapped + WaitForMultipleObjects`                                               | `WriteFile + Overlapped + WaitForMultipleObjects`                        | **完全相同的结构**                                                          |
+| **Recv 流**        | 逐 64KB chunk `ReadFile + Overlapped`                                                           | 逐 64KB chunk `ReadFile + Overlapped`                                    | **相同** (CHUNK_SIZE = 65536)                                               |
+| **线程安全**       | CRITICAL_SECTION (OS 原语)                                                                      | `Mutex<()>` (parking_lot/std)                                            | 同级，但 C 的 CS 在高竞争下略快                                             |
+| **Pipe busy 重试** | `Sleep(10)` 阻塞重试 (goto retry)                                                               | `tokio::time::sleep(100ms)` async + timeout                              | IbEverythingLib 更灵活（async + 可配超时）                                  |
+| **错误处理**       | `SetLastError` 全局线程状态                                                                     | Rust `Result<T, IpcError>` 类型安全                                      | Rust 方案更可靠，无 stale error 问题                                        |
+| **API 完整度**     | **完整** — Search, Sort, PropertyRequest, Viewport, FindFirstFile, Journal 等全部 29 个 command | **极少** — 仅 `get_folder_size_from_filename` + `IpcWindow::get_version` | **DLL 方案远胜**，IPC crate 目前几乎无搜索能力                              |
+| **部署**           | 需要 Everything3.dll (225KB)                                                                    | 无 DLL 依赖                                                              | IPC 方案更轻量                                                              |
+| **SDK 版本跟进**   | 官方 C SDK，由 void (David Carpenter) 维护                                                      | 社区逆向/仿写                                                            | DLL 跟进更可靠                                                              |
+
+### 6.3 IPC 协议细节对比
+
+两者使用完全相同的 IPC 消息格式：
+
+```c
+// 消息头（8 字节，两边完全一致）
+struct Message {
+    code: u32,  // _EVERYTHING3_COMMAND_* 或 _EVERYTHING3_RESPONSE_*
+    size: u32,  // 不含头部的数据长度
+}
+```
+
+**Command 编码一致**：
+
+| Code   | 命令                           | DLL 支持 | everything-ipc 支持 |
+| ------ | ------------------------------ | -------- | ------------------- |
+| 0      | GET_IPC_PIPE_VERSION           | ✅        | ❌                   |
+| 1-4    | GET_MAJOR/MINOR/REVISION/BUILD | ✅        | ✅ (via IpcWindow)   |
+| 5      | GET_TARGET_MACHINE             | ✅        | ❌                   |
+| 6      | FIND_PROPERTY_FROM_NAME        | ✅        | ❌                   |
+| 7      | **SEARCH**                     | ✅        | ❌                   |
+| 8      | IS_DB_LOADED                   | ✅        | ❌                   |
+| 9-13   | Property metadata              | ✅        | ❌                   |
+| 14     | IS_RESULT_CHANGE               | ✅        | ❌                   |
+| 15-17  | RUN_COUNT get/set/inc          | ✅        | ❌                   |
+| **18** | **GET_FOLDER_SIZE**            | ✅        | ✅                   |
+| 19-21  | File attrs / FindFirstFile     | ✅        | ❌                   |
+| 22     | **GET_RESULTS**                | ✅        | ❌                   |
+| 23     | SORT                           | ✅        | ❌                   |
+| 24     | WAIT_FOR_RESULT_CHANGE         | ✅        | ❌                   |
+| 25-27  | Property display metadata      | ✅        | ❌                   |
+| 28-29  | Journal                        | ✅        | ❌                   |
+
+**everything-ipc 仅实现了 30 个 command 中的 1 个**（GET_FOLDER_SIZE），版本信息通过另一条路径（`SendMessageW` 到 Everything 的 taskbar 窗口）获取。
+
+### 6.4 Pipe 名称构造对比
+
+```
+// DLL SDK (Everything3.c)
+\\.\PIPE\Everything IPC              // 默认实例
+\\.\PIPE\Everything IPC (1.5a)       // 命名实例（URL encode ':'、'\\'）
+
+// everything-ipc (pipe.rs)
+\\.\PIPE\Everything IPC              // 默认实例
+\\.\PIPE\Everything IPC( 1.5a)       // 命名实例（注意 '(' 后多了空格）
+```
+
+⚠️ **发现差异**：`everything-ipc` 的 `get_pipe_name()` 在括号后插入了一个多余的空格（`buf.push(' ' as u16)`），这可能导致与非标准实例名称的兼容性问题。DLL SDK 使用 URL escape 编码特殊字符。
+
+### 6.5 C++ 版 "30% 更快" 声明分析
+
+IbEverythingLib README 声称 `everything-cpp` "reduces query time by about 30%, blocking time only 40% of SDK"。分析：
+
+1. **优化的序列化**：C++ 版可能优化了搜索请求的序列化（一次性写入而非逐字段），减少 Pipe write 次数
+2. **更好的异步**：C++ 使用 `std::future`，官方 SDK 使用 `Sleep(10)` 阻塞轮询
+3. **重要上下文**：这个 30% 是针对 **Everything 1.4 的旧 IPC SDK**（基于 `WM_COPYDATA` 窗口消息），**不是** Everything 3.0 SDK
+
+我们使用的 Everything3 SDK（3.0.0.8）已经是 Named Pipe + Overlapped I/O，是最优 IPC 路径。1.4 SDK 的窗口消息 IPC 开销远大于 Named Pipe，因此 30% 的改进不适用于我们的场景。
+
+### 6.6 everything-ipc 的 API 现状
+
+```rust
+// everything-ipc 目前仅暴露的全部 API
+pub struct EverythingClient { ... }
+impl EverythingClient {
+    pub async fn new(instance_name, timeout) -> Result<Self, IpcError>  // 连接
+    pub fn try_new(instance_name) -> Result<Self, IpcError>             // 同步连接
+    pub fn shutdown(&self) -> Result<(), IpcError>                       // 关闭
+    pub fn get_folder_size_from_filename(&self, f: &str) -> Result<u64>  // 仅此一个查询
+}
+
+pub struct IpcWindow { ... }
+impl IpcWindow {
+    pub fn from_current_thread() -> Option<Self>   // 发现 Everything 窗口
+    pub fn get_version(&self) -> Version            // 获取版本（通过 WM_USER 消息）
+}
+```
+
+**没有搜索功能**。没有 Search command、没有 GetResults、没有 property request、没有排序——全部是我们项目的核心需求。
+
+### 6.7 everything-ipc 的错误处理优势
+
+`everything-ipc` 的 `Result<T, IpcError>` 模式确实优于 DLL SDK 的 `SetLastError` 方式：
+
+```rust
+// everything-ipc 的类型安全错误（不会出现 stale error 问题）
+#[derive(Error, Debug)]
+pub enum IpcError {
+    OutOfMemory,        PipeNotFound,       PipeBusy,
+    Disconnected,       InvalidParameter,   BadRequest,
+    Cancelled,          PropertyNotFound,   Server,
+    InvalidCommand,     BadResponse,        InsufficientBuffer,
+    Shutdown,           Io(#[from] io::Error),
+}
+```
+
+我们已在 `error.rs` 中通过 `from_last_error_if_sdk()` 部分解决了 stale error 问题，但 `IpcError` 枚举比我们的 `ErrorCode` 更精细（区分了 `PipeBusy`/`Disconnected`/`BadResponse` 等 pipe 级错误）。
+
+### 6.8 结论与决策
+
+| 问题                          | 答案                                                                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| IPC 开销更小？                | **否**。两者走完全相同的 Named Pipe 路径，FFI 层额外开销可忽略 (<1μs vs 1-10ms Pipe I/O)                                                                                                         |
+| IPC 更可靠？                  | **部分是**。Rust 类型化 `Result<T, IpcError>` 比 `SetLastError` 更安全（我们已遇到 stale error 问题）。但 API 完整度太低无法使用                                                                 |
+| 是否应迁移到 everything-ipc？ | **否**。该 crate 仅实现了 1 个 command，缺少全部搜索能力。要达到等价的 API 覆盖度需重写 ~2000 行协议代码                                                                                         |
+| 可借鉴什么？                  | 1) `Result<T, IpcError>` 错误处理模式（我们已部分实现 `from_last_error_if_sdk()`）；2) async 连接重试逻辑（`tokio::time::sleep` + timeout vs `Sleep(10)` 阻塞轮询）；3) 更精细的 pipe 级错误区分 |
+
+**最终决策：保持 DLL FFI 方案。** 底层 IPC 机制完全相同，DLL FFI 带来的额外开销可忽略，且官方 SDK 提供完整的 29 个 command 实现 + 持续维护。`everything-ipc` 当前的价值在于证明纯 Rust IPC 是可行的，但远未达到可用状态。
+
+### 6.9 Rust Everything SDK 生态全景
+
+调研中发现的所有 Rust crate（2026-03-25）：
+
+| Crate                    | 版本   | SDK版本 | License          | 最后更新  | 下载量 | 备注                         |
+| ------------------------ | ------ | ------- | ---------------- | --------- | ------ | ---------------------------- |
+| `everything-rs`          | 0.1.10 | 1.4     | MIT/Apache-2.0 ✅ | 2024-03   | 9,132  | 高层封装                     |
+| `everything-sdk`         | 0.0.6  | 1.4     | GPL-3.0 ⚠️        | 2024-09   | 7,270  | 类型安全，但 GPL             |
+| `everything-ipc`         | 0.1.0  | **1.5** | MIT ✅            | 2025-07   | 637    | 纯 Rust IPC，仅 1 个 command |
+| `everything-plugin`      | 0.4.1  | **1.5** | MIT ✅            | 2026-03 🟢 | 3,260  | 面向插件开发，非搜索         |
+| `everything-sys-bindgen` | 0.1.5  | 1.4     | MIT/Apache-2.0 ✅ | 2023-05   | 8,044  | bindgen 生成                 |
+| `everything-sdk-sys`     | 0.0.3  | 1.4     | GPL-3.0 ⚠️        | 2023-12   | 4,065  | 底层 FFI                     |
+| `everything-sys`         | 0.1.4  | 1.4     | MIT ✅            | 2021-02 ❌ | 6,327  | 已不活跃                     |
+
+**没有任何 crate 绑定了 `Everything3.h`**（我们使用的 SDK 3.0 C API）。所有 crate 基于 Everything 1.4 SDK（全局可变静态 IPC）或 1.5 的 IPC/插件方向。我们的项目是目前唯一的 Everything 3.0 SDK Rust 绑定。
